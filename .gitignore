@@ -1,0 +1,8 @@
+.env
+venv/
+__pycache__/
+uploads/
+*.csv
+chart.png
+static/chart.png
+stat

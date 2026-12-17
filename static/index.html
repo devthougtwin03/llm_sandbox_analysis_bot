@@ -1,0 +1,306 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSV Analysis Bot</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 900px;
+            margin: 40px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+
+        h1 {
+            text-align: center;
+        }
+
+        .section {
+            background: white;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+        }
+
+        input, button {
+            padding: 10px;
+            margin-top: 10px;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        #output {
+            margin-top: 15px;
+            white-space: pre-wrap;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            background: white;
+        }
+
+        th, td {
+            border: 1px solid #ddd;
+            padding: 10px;
+            text-align: left;
+        }
+
+        th {
+            background: #eee;
+        }
+
+        #columns {
+            margin-top: 15px;
+        }
+
+        #chart-container {
+            background: white;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        #chart-image {
+            max-width: 100%;
+            height: auto;
+            margin-top: 15px;
+        }
+
+        .chart-button {
+            background: #16a34a;
+        }
+
+        .chart-button:hover {
+            background: #15803d;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>CSV Analysis Bot</h1>
+
+    <div class="section">
+        <h3>Upload CSV File</h3>
+
+        <input type="file" id="csvFile" accept=".csv">
+        <button onclick="uploadCSV()">Upload</button>
+
+        <p id="uploadStatus"></p>
+        <div id="columns"></div>
+    </div>
+
+    <div class="section">
+        <h3>Ask a Question</h3>
+
+        <input
+            type="text"
+            id="question"
+            placeholder="Example: Which city has the highest revenue?"
+            style="width: 75%;"
+        >
+
+        <button onclick="askQuestion()">Ask</button>
+
+        <button class="chart-button" onclick="visualizeData()">
+            Visualize
+        </button>
+
+        <div id="output"></div>
+        <div id="results"></div>
+    </div>
+
+    <div id="chart-container" style="display: none;">
+        <h3>Generated Chart</h3>
+        <img
+            id="chart-image"
+            alt="Generated visualization"
+        >
+    </div>
+
+    <script>
+
+        async function uploadCSV() {
+            const file = document.getElementById("csvFile").files[0];
+
+            if (!file) {
+                alert("Please select a CSV file");
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append("file", file);
+
+            document.getElementById("uploadStatus").innerText =
+                "Uploading CSV...";
+
+            try {
+                const response = await fetch("/upload", {
+                    method: "POST",
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.detail || "Upload failed");
+                }
+
+                document.getElementById("uploadStatus").innerText =
+                    data.message + ": " + data.filename;
+
+                const columnNames = data.columns.map(col => col[0]);
+
+                document.getElementById("columns").innerHTML =
+                    "<b>Columns:</b> " + columnNames.join(", ");
+
+            } catch (error) {
+                document.getElementById("uploadStatus").innerText =
+                    "Error: " + error.message;
+            }
+        }
+
+
+        async function askQuestion() {
+            const question = document.getElementById("question").value;
+
+            if (!question.trim()) {
+                alert("Please enter a question");
+                return;
+            }
+
+            document.getElementById("output").innerText =
+                "Analyzing your data...";
+
+            document.getElementById("results").innerHTML = "";
+
+            try {
+                const response = await fetch("/ask", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        question: question
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.detail || "Query failed");
+                }
+
+                document.getElementById("output").innerText =
+                    "Generated SQL:\n" + data.sql;
+
+                let table = "<table><tr>";
+
+                data.columns.forEach(column => {
+                    table += "<th>" + escapeHTML(column) + "</th>";
+                });
+
+                table += "</tr>";
+
+                data.rows.forEach(row => {
+                    table += "<tr>";
+
+                    row.forEach(value => {
+                        table += "<td>" + escapeHTML(value) + "</td>";
+                    });
+
+                    table += "</tr>";
+                });
+
+                table += "</table>";
+
+                document.getElementById("results").innerHTML = table;
+
+            } catch (error) {
+                document.getElementById("output").innerText =
+                    "Error: " + error.message;
+            }
+        }
+
+
+        async function visualizeData() {
+            const question = document.getElementById("question").value;
+
+            if (!question.trim()) {
+                alert("Please enter a visualization request");
+                return;
+            }
+
+            const chartContainer =
+                document.getElementById("chart-container");
+
+            const chartImage =
+                document.getElementById("chart-image");
+
+            chartContainer.style.display = "block";
+            chartContainer.querySelector("h3").innerText =
+                "Generating chart...";
+
+            try {
+                const response = await fetch("/visualize", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        question: question
+                    })
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || "Visualization failed");
+                }
+
+                const imageBlob = await response.blob();
+                const imageUrl = URL.createObjectURL(imageBlob);
+
+                if (chartImage.dataset.previousUrl) {
+                    URL.revokeObjectURL(chartImage.dataset.previousUrl);
+                }
+
+                chartImage.src = imageUrl;
+                chartImage.dataset.previousUrl = imageUrl;
+
+                chartContainer.querySelector("h3").innerText =
+                    "Generated Chart";
+
+            } catch (error) {
+                chartContainer.style.display = "none";
+                alert("Error: " + error.message);
+            }
+        }
+
+
+        function escapeHTML(value) {
+            const element = document.createElement("div");
+            element.textContent = String(value ?? "");
+            return element.innerHTML;
+        }
+
+    </script>
+
+</body>
+</html>
